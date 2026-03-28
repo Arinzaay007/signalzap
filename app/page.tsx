@@ -1,112 +1,175 @@
-import Image from "next/image";
+'use client';
+import { useEffect, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
+
+interface Signal {
+  id: string;
+  headline: string;
+  sentiment: string;
+  confidence: number;
+  action: string;
+  tx_hash: string | null;
+  status: string;
+  created_at: string;
+}
+
+const sentimentColor = (s: string) =>
+  s === 'BULLISH' ? '#00ff88' : s === 'BEARISH' ? '#ff4466' : '#888';
+
+const statusIcon = (s: string) =>
+  s === 'executed' ? '⚡' : s === 'skipped' ? '⏭' : s === 'simulated' ? '🔮' : '❌';
+
+const statusColor = (s: string) =>
+  s === 'executed' ? '#00ff88' : s === 'simulated' ? '#aa88ff' : s === 'skipped' ? '#555' : '#ff4466';
 
 export default function Home() {
+  const [signals, setSignals] = useState<Signal[]>([]);
+  const [running, setRunning] = useState(false);
+  const [lastRun, setLastRun] = useState<string | null>(null);
+
+  const fetchSignals = async () => {
+    const { data } = await supabase
+      .from('signals')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (data) setSignals(data);
+  };
+
+  useEffect(() => {
+    fetchSignals();
+    const interval = setInterval(fetchSignals, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const runAgent = async () => {
+    setRunning(true);
+    try {
+      await fetch('/api/run-agent', { method: 'POST' });
+      setLastRun(new Date().toLocaleTimeString());
+      await fetchSignals();
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const executed = signals.filter(s => s.status === 'executed').length;
+  const simulated = signals.filter(s => s.status === 'simulated').length;
+  const bullish = signals.filter(s => s.sentiment === 'BULLISH').length;
+  const bearish = signals.filter(s => s.sentiment === 'BEARISH').length;
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-between p-24">
-      <div className="z-10 w-full max-w-5xl items-center justify-between font-mono text-sm lg:flex">
-        <p className="fixed left-0 top-0 flex w-full justify-center border-b border-gray-300 bg-gradient-to-b from-zinc-200 pb-6 pt-8 backdrop-blur-2xl dark:border-neutral-800 dark:bg-zinc-800/30 dark:from-inherit lg:static lg:w-auto  lg:rounded-xl lg:border lg:bg-gray-200 lg:p-4 lg:dark:bg-zinc-800/30">
-          Get started by editing&nbsp;
-          <code className="font-mono font-bold">app/page.tsx</code>
-        </p>
-        <div className="fixed bottom-0 left-0 flex h-48 w-full items-end justify-center bg-gradient-to-t from-white via-white dark:from-black dark:via-black lg:static lg:size-auto lg:bg-none">
-          <a
-            className="pointer-events-none flex place-items-center gap-2 p-8 lg:pointer-events-auto lg:p-0"
-            href="https://vercel.com?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            By{" "}
-            <Image
-              src="/vercel.svg"
-              alt="Vercel Logo"
-              className="dark:invert"
-              width={100}
-              height={24}
-              priority
-            />
-          </a>
+    <main style={{ minHeight: '100vh', background: '#0a0a0f', color: '#e0e0e0', fontFamily: 'monospace', padding: '32px' }}>
+      <div style={{ maxWidth: 960, margin: '0 auto' }}>
+
+        <div style={{ marginBottom: 32 }}>
+          <h1 style={{ fontSize: 28, fontWeight: 900, color: '#00ff88', letterSpacing: 3, margin: 0 }}>⚡ SIGNALZAP</h1>
+          <p style={{ color: '#444', margin: '6px 0 0', fontSize: 13 }}>AI Signal Intelligence → Autonomous DeFi Execution on Starknet</p>
         </div>
-      </div>
 
-      <div className="relative z-[-1] flex place-items-center before:absolute before:h-[300px] before:w-full before:-translate-x-1/2 before:rounded-full before:bg-gradient-radial before:from-white before:to-transparent before:blur-2xl before:content-[''] after:absolute after:-z-20 after:h-[180px] after:w-full after:translate-x-1/3 after:bg-gradient-conic after:from-sky-200 after:via-blue-200 after:blur-2xl after:content-[''] before:dark:bg-gradient-to-br before:dark:from-transparent before:dark:to-blue-700 before:dark:opacity-10 after:dark:from-sky-900 after:dark:via-[#0141ff] after:dark:opacity-40 sm:before:w-[480px] sm:after:w-[240px] before:lg:h-[360px]">
-        <Image
-          className="relative dark:drop-shadow-[0_0_0.3rem_#ffffff70] dark:invert"
-          src="/next.svg"
-          alt="Next.js Logo"
-          width={180}
-          height={37}
-          priority
-        />
-      </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 28 }}>
+          {([
+            ['Total Signals', signals.length, '#00ff88'],
+            ['Executed', executed, '#00aaff'],
+            ['Simulated', simulated, '#aa88ff'],
+            ['Bullish', bullish, '#00ff88'],
+            ['Bearish', bearish, '#ff4466'],
+          ] as [string, number, string][]).map(([label, val, color]) => (
+            <div key={label} style={{ background: '#111', border: '1px solid #1a1a2e', borderRadius: 8, padding: '16px 20px' }}>
+              <div style={{ fontSize: 11, color: '#444', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 1 }}>{label}</div>
+              <div style={{ fontSize: 26, fontWeight: 900, color }}>{val}</div>
+            </div>
+          ))}
+        </div>
 
-      <div className="mb-32 grid text-center lg:mb-0 lg:w-full lg:max-w-5xl lg:grid-cols-4 lg:text-left">
-        <a
-          href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          className="group rounded-lg border border-transparent px-5 py-4 transition-colors hover:border-gray-300 hover:bg-gray-100 hover:dark:border-neutral-700 hover:dark:bg-neutral-800/30"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <h2 className="mb-3 text-2xl font-semibold">
-            Docs{" "}
-            <span className="inline-block transition-transform group-hover:translate-x-1 motion-reduce:transform-none">
-              -&gt;
-            </span>
-          </h2>
-          <p className="m-0 max-w-[30ch] text-sm opacity-50">
-            Find in-depth information about Next.js features and API.
-          </p>
-        </a>
+        <div style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
+          <button
+            onClick={runAgent}
+            disabled={running}
+            style={{
+              background: running ? '#1a1a2e' : '#00ff88',
+              color: '#0a0a0f',
+              border: 'none',
+              borderRadius: 6,
+              padding: '10px 28px',
+              fontWeight: 900,
+              fontSize: 13,
+              cursor: running ? 'not-allowed' : 'pointer',
+              letterSpacing: 1,
+              fontFamily: 'monospace',
+            }}
+          >
+            {running ? '● RUNNING AGENT...' : '▶ RUN AGENT NOW'}
+          </button>
+          {lastRun && <span style={{ color: '#444', fontSize: 12 }}>Last run: {lastRun}</span>}
+          <span style={{ color: '#222', fontSize: 11, marginLeft: 'auto' }}>Auto-refresh every 10s</span>
+        </div>
 
-        <a
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          className="group rounded-lg border border-transparent px-5 py-4 transition-colors hover:border-gray-300 hover:bg-gray-100 hover:dark:border-neutral-700 hover:dark:bg-neutral-800/30"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <h2 className="mb-3 text-2xl font-semibold">
-            Learn{" "}
-            <span className="inline-block transition-transform group-hover:translate-x-1 motion-reduce:transform-none">
-              -&gt;
-            </span>
-          </h2>
-          <p className="m-0 max-w-[30ch] text-sm opacity-50">
-            Learn about Next.js in an interactive course with&nbsp;quizzes!
-          </p>
-        </a>
+        <div style={{ background: '#0e0e18', border: '1px solid #1a1a2e', borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{
+            padding: '12px 20px',
+            borderBottom: '1px solid #1a1a2e',
+            fontSize: 10,
+            color: '#333',
+            display: 'grid',
+            gridTemplateColumns: '2fr 90px 60px 160px 110px',
+            gap: 12,
+            letterSpacing: 1,
+            textTransform: 'uppercase',
+          }}>
+            <span>Headline</span>
+            <span>Sentiment</span>
+            <span>Conf</span>
+            <span>Action</span>
+            <span>Status</span>
+          </div>
 
-        <a
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          className="group rounded-lg border border-transparent px-5 py-4 transition-colors hover:border-gray-300 hover:bg-gray-100 hover:dark:border-neutral-700 hover:dark:bg-neutral-800/30"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <h2 className="mb-3 text-2xl font-semibold">
-            Templates{" "}
-            <span className="inline-block transition-transform group-hover:translate-x-1 motion-reduce:transform-none">
-              -&gt;
-            </span>
-          </h2>
-          <p className="m-0 max-w-[30ch] text-sm opacity-50">
-            Explore starter templates for Next.js.
-          </p>
-        </a>
+          {signals.length === 0 && (
+            <div style={{ padding: 40, textAlign: 'center', color: '#222', fontSize: 13 }}>
+              No signals yet — click RUN AGENT NOW to start
+            </div>
+          )}
 
-        <a
-          href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          className="group rounded-lg border border-transparent px-5 py-4 transition-colors hover:border-gray-300 hover:bg-gray-100 hover:dark:border-neutral-700 hover:dark:bg-neutral-800/30"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <h2 className="mb-3 text-2xl font-semibold">
-            Deploy{" "}
-            <span className="inline-block transition-transform group-hover:translate-x-1 motion-reduce:transform-none">
-              -&gt;
-            </span>
-          </h2>
-          <p className="m-0 max-w-[30ch] text-balance text-sm opacity-50">
-            Instantly deploy your Next.js site to a shareable URL with Vercel.
-          </p>
-        </a>
+          {signals.map((s, i) => (
+            <div
+              key={s.id}
+              style={{
+                padding: '14px 20px',
+                borderBottom: i < signals.length - 1 ? '1px solid #0f0f1a' : 'none',
+                display: 'grid',
+                gridTemplateColumns: '2fr 90px 60px 160px 110px',
+                gap: 12,
+                alignItems: 'center',
+                fontSize: 12,
+                background: i % 2 === 0 ? 'transparent' : '#0a0a12',
+              }}
+            >
+              <span style={{ color: '#aaa', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.headline}>
+                {s.headline}
+              </span>
+              <span style={{ color: sentimentColor(s.sentiment), fontWeight: 700, fontSize: 10, letterSpacing: 1 }}>
+                {s.sentiment}
+              </span>
+              <span style={{ color: '#666' }}>{s.confidence}%</span>
+              <span style={{ color: '#6699ff', fontSize: 10, letterSpacing: 0.5 }}>{s.action}</span>
+              <span style={{ color: statusColor(s.status), fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>
+                {statusIcon(s.status)}{' '}
+                {s.tx_hash
+                  ? <a href={'https://sepolia.voyager.online/tx/' + s.tx_hash} target='_blank' rel='noreferrer' style={{ color: '#00ff88', fontSize: 10 }}>view tx</a>
+                  : s.status}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ marginTop: 20, fontSize: 10, color: '#1e1e2e', textAlign: 'center', letterSpacing: 1 }}>
+          POWERED BY STARKZAP · GROQ LLAMA 3.3 · STARKNET SEPOLIA
+        </div>
       </div>
     </main>
   );
